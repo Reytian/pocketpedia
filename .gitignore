@@ -1,0 +1,16 @@
+firmware/.pio/
+__pycache__/
+*.pyc
+.DS_Store
+
+# published separately (216 MB, over GitHub's 100 MB file limit)
+data/summaries-*.jsonl
+data/summaries-*.jsonl.gz
+
+# outputs of the build tools
+*.bz2
+shards*/
+wiki/
+wiki.new/
+wiki.old/
+wiki-articles.tsv

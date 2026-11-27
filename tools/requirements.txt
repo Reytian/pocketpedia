@@ -1,0 +1,2 @@
+mwparserfromhell==0.7.2
+Unidecode==1.4.0
