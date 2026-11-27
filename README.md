@@ -45,8 +45,10 @@ summary, and the home screen offers **Today in history** and **Surprise me**.
 1. **Firmware.** `cd firmware && pio run -t upload` builds it and flashes it as the only program on the
    device. If you use [M5Launcher](https://github.com/bmorcelli/M5Stick-Launcher), copy
    `firmware/.pio/build/cardputer-adv/firmware.bin` to the SD card and install it from Launcher instead.
-2. **Database.** Build it (see below; a prebuilt copy is not published yet) and copy the `wiki` folder to
-   the root of the SD card, so that the card has `/wiki/W000.dat`, `/wiki/wiki.idx` and so on.
+2. **Database.** Download the prebuilt one from Hugging Face,
+   [Reytian/pocketpedia-enwiki-20261101](https://huggingface.co/datasets/Reytian/pocketpedia-enwiki-20261101)
+   (10.8 GB), or build it yourself (see below). Copy the `wiki` folder to the root of the SD card, so that
+   the card has `/wiki/W000.dat`, `/wiki/wiki.idx` and so on.
    `tools/copy_to_sd.py` copies it and reads every 8 MB block back to check it, which matters with cheap
    card readers.
 

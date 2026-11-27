@@ -28,7 +28,7 @@ English: [README.md](README.md).
 ## 安装
 
 1. **固件**：`cd firmware && pio run -t upload`，编译后作为机器上唯一的程序刷进去。如果用 [M5Launcher](https://github.com/bmorcelli/M5Stick-Launcher)，就把 `firmware/.pio/build/cardputer-adv/firmware.bin` 拷到卡上，在 Launcher 里安装。
-2. **数据库**：自己建（见下面），把 `wiki` 文件夹拷到卡的根目录，也就是卡上要有 `/wiki/W000.dat`、`/wiki/wiki.idx` 等文件。建好的数据库还没有公开。`tools/copy_to_sd.py` 拷完会把每 8 MB 读回来核对，便宜的读卡器偶尔会读错，这一步有用。
+2. **数据库**：从 Hugging Face 下载建好的（[Reytian/pocketpedia-enwiki-20261101](https://huggingface.co/datasets/Reytian/pocketpedia-enwiki-20261101)，10.8 GB），或者自己建（见下面），把 `wiki` 文件夹拷到卡的根目录，也就是卡上要有 `/wiki/W000.dat`、`/wiki/wiki.idx` 等文件。`tools/copy_to_sd.py` 拷完会把每 8 MB 读回来核对，便宜的读卡器偶尔会读错，这一步有用。
 
 ## 按键
 
