@@ -23,7 +23,11 @@
 //   fn+` clear; Tab surprise me.
 // Keys, article: ; . line; , / page (fn+arrows too); Enter next page or next part; - = text size (12-24 px);
 //   [ ] brightness; Tab surprise me; del or ` back.
-// Today in history needs the date. Without a clock the reader asks for it (MM-DD); Tab there opens
+// Today in history needs the date. The Cardputer has no battery-backed clock, so the reader asks for
+//   it (MM-DD, optionally with the time: 11-28 21:30) and sets the chip's clock from it. That clock
+//   keeps running until the Cardputer is switched off, through restarts into other apps, and turns to
+//   the next day at midnight. Without a typed time it assumes noon, so the day can then change up to
+//   12 hours early or late. Tab there opens
 //   the Wi-Fi screen (network name + password, kept in this reader's Preferences and used only to
 //   fetch the time over NTP; opt shows or hides the password).
 // USB serial commands (type "help") drive the same screens for testing.
@@ -36,6 +40,7 @@
 #include <esp_sntp.h>
 #include <esp_wifi.h>
 #include <lgfx/utility/lgfx_miniz.h>
+#include <sys/time.h>
 #include <time.h>
 #include <vector>
 
@@ -598,6 +603,95 @@ bool todayDate(int& month, int& day) {
   return true;
 }
 
+bool isLeapYear(int y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; }
+
+int daysInMonth(int month, int year) {
+  static const int kDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  return month == 2 && isLeapYear(year) ? 29 : kDays[month - 1];
+}
+
+// The year for a typed date: the clock's own year when it is set, otherwise the year this firmware
+// was built. 29 February moves to the next leap year, which mktime would otherwise turn into 1 March.
+int typedDateYear(int month, int day) {
+  int year = atoi(__DATE__ + 7);  // "Nov 28 2026"
+  if (timeValid()) {
+    time_t now = time(nullptr);
+    struct tm tmv;
+    localtime_r(&now, &tmv);
+    year = tmv.tm_year + 1900;
+  }
+  if (month == 2 && day == 29)
+    while (!isLeapYear(year)) year++;
+  return year;
+}
+
+// Reads "11-28", "1128", "11-28 21:30" or "1128 2130". hour and minute are -1 when no time is given.
+bool parseDateInput(const String& input, int& month, int& day, int& hour, int& minute) {
+  String date = input, clock;
+  int space = input.indexOf(' ');
+  if (space >= 0) {
+    date = input.substring(0, space);
+    clock = input.substring(space + 1);
+    clock.trim();
+  }
+  int dash = date.indexOf('-');
+  if (dash > 0) {
+    month = date.substring(0, dash).toInt();
+    day = date.substring(dash + 1).toInt();
+  } else if (date.length() == 4) {
+    month = date.substring(0, 2).toInt();
+    day = date.substring(2).toInt();
+  } else {
+    return false;
+  }
+  hour = minute = -1;
+  if (clock.length()) {
+    int colon = clock.indexOf(':');
+    if (colon > 0) {
+      hour = clock.substring(0, colon).toInt();
+      minute = clock.substring(colon + 1).toInt();
+    } else if (clock.length() == 4) {
+      hour = clock.substring(0, 2).toInt();
+      minute = clock.substring(2).toInt();
+    } else {
+      return false;
+    }
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return false;
+  }
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(month, typedDateYear(month, day));
+}
+
+// Sets the chip's clock to a date and time in China time. The ESP32's RTC timer keeps this through
+// software restarts (for example into another app from M5Launcher) but not through switching off.
+bool setLocalClock(int year, int month, int day, int hour, int minute) {
+  setenv("TZ", "CST-8", 1);
+  tzset();
+  struct tm tmv = {};
+  tmv.tm_year = year - 1900;
+  tmv.tm_mon = month - 1;
+  tmv.tm_mday = day;
+  tmv.tm_hour = hour;
+  tmv.tm_min = minute;
+  tmv.tm_isdst = 0;
+  time_t t = mktime(&tmv);
+  if (t <= 0) return false;
+  struct timeval tv = {t, 0};
+  return settimeofday(&tv, nullptr) == 0 && timeValid();
+}
+
+// The clock as China time, for the serial "time" and "date" commands.
+String localClockText() {
+  if (!timeValid()) return "not set";
+  setenv("TZ", "CST-8", 1);
+  tzset();
+  time_t now = time(nullptr);
+  struct tm tmv;
+  localtime_r(&now, &tmv);
+  char buf[24];
+  strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tmv);
+  return buf;
+}
+
 // ---------------------------------------------------------------- UI state
 enum class Screen { Home, Reader, Message, DateEntry, WifiSetup };
 Screen gScreen = Screen::Home;
@@ -903,13 +997,14 @@ void drawDateEntry() {
   canvas.drawString(gWifiNote.length() ? gWifiNote.c_str() : "The clock is not set.", 6, kHeaderH + 6);
   canvas.setTextColor(cText);
   canvas.drawString("Type today's date as MM-DD:", 6, kHeaderH + 24);
-  canvas.drawRect(6, kHeaderH + 43, 90, 18, cDim);
+  canvas.drawRect(6, kHeaderH + 43, 120, 18, cDim);
   canvas.setTextColor(cHead);
   canvas.drawString((gDateInput + "_").c_str(), 12, kHeaderH + 46);
-  canvas.setFont(&fonts::Font0);
   canvas.setTextColor(cDim);
+  canvas.drawString("Time is optional: 11-28 21:30", 6, kHeaderH + 66);
+  canvas.setFont(&fonts::Font0);
   canvas.drawString(gWifiSsid.length() ? "Tab: change the Wi-Fi network" : "Tab: set up Wi-Fi to get the time",
-                    6, kHeaderH + 72);
+                    6, kHeaderH + 86);
   drawFooter("Enter go  Tab Wi-Fi  fn+` back");
   present();
 }
@@ -1128,7 +1223,8 @@ void handleKey(Key k, char c) {
     return;
   }
   if (gScreen == Screen::DateEntry) {
-    if (k == Key::Char && ((c >= '0' && c <= '9') || c == '-') && gDateInput.length() < 5) gDateInput += c;
+    if (k == Key::Char && ((c >= '0' && c <= '9') || c == '-' || c == ' ' || c == ':') && gDateInput.length() < 11)
+      gDateInput += c;
     else if (k == Key::Back && gDateInput.length()) gDateInput.remove(gDateInput.length() - 1);
     else if (k == Key::Esc) {
       gScreen = Screen::Home;
@@ -1139,14 +1235,16 @@ void handleKey(Key k, char c) {
       gShowPwd = false;
       gScreen = Screen::WifiSetup;
     } else if (k == Key::Enter) {
-      int m = gDateInput.substring(0, 2).toInt(), d = gDateInput.substring(3).toInt();
-      if (gDateInput.indexOf('-') < 0 && gDateInput.length() == 4) {
-        m = gDateInput.substring(0, 2).toInt();
-        d = gDateInput.substring(2).toInt();
-      }
-      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        gManualMonth = m;
-        gManualDay = d;
+      int m, d, hh, mm;
+      if (parseDateInput(gDateInput, m, d, hh, mm)) {
+        // Set the chip's clock so the date survives restarts into other apps and turns over at
+        // midnight. Without a typed time, assume noon. Keep the date in memory if that fails.
+        if (setLocalClock(typedDateYear(m, d), m, d, hh >= 0 ? hh : 12, hh >= 0 ? mm : 0)) {
+          gManualMonth = gManualDay = 0;
+        } else {
+          gManualMonth = m;
+          gManualDay = d;
+        }
         gScreen = Screen::Home;
         openToday();
         return;
@@ -1439,7 +1537,7 @@ void handleSerial() {
     cmd.trim();
     if (cmd == "help") {
       Serial.println("cmds: q <text> | o <entry> | k <keys {enter}{bs}{esc}{up}{down}{left}{right}{tab}{opt} {x*N}> | "
-                     "dump | shot | mem | rand | today | date MM-DD | time | scan | wifi | wifi forget");
+                     "dump | shot | mem | rand | today | date MM-DD [HH:MM] | time | time reset | reboot | scan | wifi | wifi forget");
     } else if (cmd == "wifi") {  // never prints the password itself
       Serial.printf("wifi: saved network '%s', password %u chars, note '%s', screen=%d field=%d edit '%s'/%u, "
                     "driver network '%s'\n",
@@ -1482,7 +1580,8 @@ void handleSerial() {
       gDateInput = cmd.substring(5);
       gScreen = Screen::DateEntry;
       handleKey(Key::Enter, 0);
-      Serial.printf("OK manual date %d-%d\n", gManualMonth, gManualDay);
+      Serial.printf("OK date: clock %s, in-memory date %d-%d, screen=%d\n", localClockText().c_str(), gManualMonth,
+                    gManualDay, static_cast<int>(gScreen));
     } else if (cmd == "scan") {
       WiFi.mode(WIFI_STA);
       int n = WiFi.scanNetworks();
@@ -1494,7 +1593,20 @@ void handleSerial() {
       Serial.println("END");
     } else if (cmd == "time") {
       time_t now = time(nullptr);
-      Serial.printf("OK time=%ld valid=%d\n", static_cast<long>(now), timeValid() ? 1 : 0);
+      int m = 0, d = 0;
+      bool known = todayDate(m, d);
+      Serial.printf("OK time=%ld valid=%d local=%s today=%d-%d\n", static_cast<long>(now), timeValid() ? 1 : 0,
+                    localClockText().c_str(), known ? m : 0, known ? d : 0);
+    } else if (cmd == "time reset") {  // forget the date, as after switching off
+      struct timeval tv = {0, 0};
+      settimeofday(&tv, nullptr);
+      gManualMonth = gManualDay = 0;
+      Serial.println("OK clock cleared");
+    } else if (cmd == "reboot") {  // software restart, as when M5Launcher starts an app
+      Serial.println("OK rebooting");
+      Serial.flush();
+      delay(100);
+      esp_restart();
     } else if (cmd.startsWith("k ")) {
       uint32_t t0 = millis();
       cmdKeys(cmd.substring(2));

@@ -27,7 +27,10 @@ summary, and the home screen offers **Today in history** and **Surprise me**.
   They are AI-written (see [Data](#data-and-licences)).
 - **Today in history** opens today's date page (e.g. *November 27*), which starts with ON THIS DAY: five
   or six notable events picked from that day's list. The Cardputer has no battery-backed clock, so the
-  reader asks for the date, or fetches it over Wi-Fi (NTP) if you have set up a network.
+  reader asks for the date, or fetches it over Wi-Fi (NTP) if you have set up a network. A typed date,
+  optionally with the time (`11-28 21:30`), sets the chip's clock. It keeps running until you switch the
+  Cardputer off, also through restarts into other apps from M5Launcher, and turns to the next day at
+  midnight. Without a time, noon is assumed.
 - **Surprise me** opens a random featured or good article (57,255 of them).
 - **Six text sizes** from 12 to 24 px (16 px by default), and adjustable brightness. The reader remembers
   both.
