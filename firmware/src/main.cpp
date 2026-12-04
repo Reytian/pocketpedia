@@ -31,6 +31,8 @@
 //   the Wi-Fi screen (network name + password, kept in this reader's Preferences and used only to
 //   fetch the time over NTP; opt shows or hides the password).
 // USB serial commands (type "help") drive the same screens for testing.
+// The keyboard is read by kbd.cpp, not by M5Cardputer 1.2.0's own TCA8418 reader, which can lose its
+// interrupt flag and leave the keyboard dead with keys stuck down (kbd.cpp says how).
 
 #include <M5Cardputer.h>
 #include <Preferences.h>
@@ -43,6 +45,8 @@
 #include <sys/time.h>
 #include <time.h>
 #include <vector>
+
+#include "kbd.h"
 
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 
@@ -1430,7 +1434,9 @@ void pollKeyboard() {
       k = Key::Opt;
     }
     if (k == Key::None) return;
-    handleKey(k, c);
+    // Only a press types. When a key is let go and others stay down, those may go on repeating but are not
+    // typed again: that gave "hee" for "he" typed quickly, and "aa" when shift came up before its letter.
+    if (kbd::lastWasPress()) handleKey(k, c);
     bool repeatable = isRepeatKey(k) ||
                       (k == Key::Char && gScreen == Screen::Reader && strchr(";.,/", c) != nullptr) ||
                       (k == Key::Char && gScreen == Screen::Home && (c == ';' || c == '.'));  // hold to scroll
@@ -1537,7 +1543,8 @@ void handleSerial() {
     cmd.trim();
     if (cmd == "help") {
       Serial.println("cmds: q <text> | o <entry> | k <keys {enter}{bs}{esc}{up}{down}{left}{right}{tab}{opt} {x*N}> | "
-                     "dump | shot | mem | rand | today | date MM-DD [HH:MM] | time | time reset | reboot | scan | wifi | wifi forget");
+                     "dump | shot | mem | rand | today | date MM-DD [HH:MM] | time | time reset | reboot | scan | wifi | wifi forget | "
+                     "kbd | kbd log | kbd ev <hex event bytes> | kbd ovf");
     } else if (cmd == "wifi") {  // never prints the password itself
       Serial.printf("wifi: saved network '%s', password %u chars, note '%s', screen=%d field=%d edit '%s'/%u, "
                     "driver network '%s'\n",
@@ -1614,6 +1621,22 @@ void handleSerial() {
                     static_cast<int>(gScreen), gQuery.c_str(), gSel, gMenuSel, gTop, gBottom,
                     static_cast<unsigned>(gLines.size()), gArt.chunk + 1, static_cast<unsigned>(gArt.compLen.size()),
                     static_cast<unsigned>(millis() - t0));
+    } else if (cmd == "kbd") {  // the keyboard reader, and the screen state keys lead to
+      kbd::status(Serial);
+      Serial.printf("OK screen=%d menu=%d list=%lu sel=%d top=%d query=%s\n", static_cast<int>(gScreen), gMenuSel,
+                    static_cast<unsigned long>(gListTop), gSel, gTop, gQuery.c_str());
+    } else if (cmd == "kbd log") {
+      kbd::printLog(Serial);
+    } else if (cmd.startsWith("kbd ev ")) {  // raw chip event bytes (0x80 | key number = pressed), read as from the chip
+      uint8_t ev[32];
+      size_t n = 0;
+      const char* p = cmd.c_str() + 7;
+      char* end;
+      for (unsigned long v; n < sizeof(ev) && (v = strtoul(p, &end, 16), end != p); p = end) ev[n++] = static_cast<uint8_t>(v);
+      Serial.println(n && kbd::inject(ev, n) ? "OK queued" : "ERR nothing queued");
+    } else if (cmd == "kbd ovf") {
+      kbd::injectOverflow();
+      Serial.println("OK overflow");
     } else if (cmd == "dump") {
       cmdDump();
     } else if (cmd == "shot") {
@@ -1633,6 +1656,7 @@ void handleSerial() {
 void setup() {
   auto cfg = M5.config();
   M5Cardputer.begin(cfg, true);
+  kbd::begin();  // keys come from the level of the keyboard's interrupt line (kbd.cpp says why)
   Serial.setRxBufferSize(2048);
   Serial.begin(115200);
   WiFi.persistent(false);  // keep the Wi-Fi driver's saved network (NVS) as other apps left it

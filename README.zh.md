@@ -46,7 +46,7 @@ English: [README.md](README.md).
 
 **Wi‑Fi**（只用来对时）：在输入日期的那一页按 Tab，填网络名和密码（`opt` 显示或隐藏密码），按 Enter。网络名和密码存在机器的闪存里，没有加密，只用来取时间。
 
-阅读器在 USB 串口上还有一套测试用的命令（输入 `help` 能看到），电脑上用 `tools/device/wr.py` 和 `tools/device/shot.py` 操作。
+阅读器在 USB 串口上还有一套测试用的命令（输入 `help` 能看到），电脑上用 `tools/device/wr.py` 和 `tools/device/shot.py` 操作，`tools/device/kbdtest.py` 测键盘。
 
 ## 建数据库
 

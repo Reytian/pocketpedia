@@ -75,7 +75,8 @@ shows or hides it), then Enter. The network is kept in the device's flash, unenc
 to fetch the time.
 
 The reader also has a command interface on the USB serial port for testing (`help` lists the commands);
-`tools/device/wr.py` and `tools/device/shot.py` drive it from a computer.
+`tools/device/wr.py` and `tools/device/shot.py` drive it from a computer, and `tools/device/kbdtest.py`
+checks the keyboard reader.
 
 ## Building the database
 
